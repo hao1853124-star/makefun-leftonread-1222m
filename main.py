@@ -1,75 +1,77 @@
-"""Publish the leftonread entry line after checking the bounty gate.
+"""Publish the left-on-read excuse after checking the bounty gate.
 
-The line lives in entry.txt beside this file so it can be read without
-opening the code. This runner refuses anything that is not one clean
-line within the 240-character gate, copies the accepted line into
-the output folder, and reads the copy back before reporting.
+The one-sentence excuse sits in entry.txt beside this file. The gate
+allows at most 240 characters and the brief bans the stock lines
+about sleeping, bad wifi and dead phones, so this runner checks for
+those too. A clean line is copied to the output folder and read back
+byte for byte; anything else is refused with the reasons listed.
 """
 
 import os
-from pathlib import Path
+import pathlib
 
-HERE = Path(__file__).resolve().parent
-SOURCE_FILE = HERE / "entry.txt"
-OUTPUT_FOLDER = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-OUTPUT_FILE = OUTPUT_FOLDER / "entry.txt"
-CHARACTER_LIMIT = 240
-REQUIRED = ('read', 'braver version')
+BASE = pathlib.Path(__file__).resolve().parent
+ENTRY_FILE = BASE / "entry.txt"
+OUTPUT_DIR = pathlib.Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+OUTPUT_FILE = OUTPUT_DIR / "entry.txt"
+LIMIT = 240
+BANNED = ("wifi", "dead phone", "fell asleep", "just woke up")
 
 
-def load_line():
-    raw = SOURCE_FILE.read_bytes()
-    if raw.startswith(b"\xef\xbb\xbf"):
+def fetch_line():
+    blob = ENTRY_FILE.read_bytes()
+    if blob.startswith(b"\xef\xbb\xbf"):
         raise SystemExit("entry.txt starts with a byte order mark")
-    if raw.endswith((b"\n", b"\r")):
+    if blob.endswith((b"\n", b"\r")):
         raise SystemExit("entry.txt ends with a newline")
-    if b"\t" in raw:
-        raise SystemExit("entry.txt contains a tab character")
-    return raw.decode("utf-8")
+    if b"\t" in blob:
+        raise SystemExit("entry.txt contains a tab")
+    return blob.decode("utf-8")
 
 
-def gate_problems(line):
-    found = []
+def check_line(line):
+    faults = []
     if "\n" in line or "\r" in line:
-        found.append("the entry spans more than one line")
-    if line != line.strip() or not line.strip():
-        found.append("the entry has stray outer whitespace")
+        faults.append("the excuse spans more than one line")
+    if not line.strip() or line != line.strip():
+        faults.append("the excuse has stray outer whitespace")
     if "  " in line:
-        found.append("the entry contains a double space")
+        faults.append("the excuse contains a double space")
     if not line.endswith((".", "!", "?")):
-        found.append("the entry lacks closing punctuation")
-    if len(line) > CHARACTER_LIMIT:
-        found.append(f"the entry is {len(line)} chars, over {CHARACTER_LIMIT}")
-    words = line.split()
-    if len(words) < 5:
-        found.append("the entry has fewer than five words")
-    if any(a == b == c for a, b, c in zip(words, words[1:], words[2:])):
-        found.append("the entry repeats one word three times running")
-    for needle in REQUIRED:
-        if needle not in line:
-            found.append(f"the entry is missing {needle!r}")
+        faults.append("the excuse lacks closing punctuation")
+    if len(line) > LIMIT:
+        faults.append(f"{len(line)} chars is over the {LIMIT} gate")
+    if "read" not in line or "braver version" not in line:
+        faults.append("the braver-self twist is missing")
+    lowered = line.lower()
+    for phrase in BANNED:
+        if phrase in lowered:
+            faults.append(f"stock excuse phrase present: {phrase}")
     if line.count(";") > 1:
-        found.append("more than one semicolon makes the excuse feel rehearsed")
-    if "wifi" in line.lower() or "dead phone" in line.lower():
-        found.append("stock wifi/dead-phone excuses are banned by the brief")
-    return found
+        faults.append("two semicolons make it feel rehearsed")
+    if len(line.split()) < 8:
+        faults.append("the excuse is too short to feel real")
+    if "shift" not in line:
+        faults.append("the closing shift joke is missing")
+    return faults
 
 
-def publish(line):
-    OUTPUT_FOLDER.mkdir(parents=True, exist_ok=True)
+def emit(line):
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_FILE.write_text(line, encoding="utf-8")
-    if OUTPUT_FILE.read_bytes() != SOURCE_FILE.read_bytes():
+    if OUTPUT_FILE.read_bytes() != ENTRY_FILE.read_bytes():
         raise SystemExit("the published copy differs from entry.txt")
     return OUTPUT_FILE
 
 
 def main():
-    line = load_line()
-    problems = gate_problems(line)
-    if problems:
-        raise SystemExit("entry rejected: " + "; ".join(problems))
-    destination = publish(line)
-    print(f"leftonread line accepted: {len(line)} chars, {len(line.split())} words -> {destination}")
+    line = fetch_line()
+    faults = check_line(line)
+    if faults:
+        raise SystemExit("entry rejected: " + "; ".join(faults))
+    destination = emit(line)
+    print(f"left-on-read excuse accepted: {len(line)} chars, "
+          f"{len(line.split())} words -> {destination}")
     return 0
 
 
